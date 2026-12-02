@@ -2,7 +2,9 @@
 
 **A computer vision and full-stack portfolio project for reviewing potential workplace PPE violations.**
 
-Construction and industrial safety teams need a practical way to notice missing protective equipment and review detections over time. SafeTruck AI combines local webcam inference, temporary worker tracking, persistent incident records, and a monitoring dashboard. It flags potential missing helmets and safety vests for human review; it does not identify workers or establish that a safety violation occurred.
+SafeTruck AI combines YOLO/ByteTrack person tracking, a fine-tuned PPE detector, FastAPI, PostgreSQL and a React dashboard to flag potential missing helmets and vests for human review. It is a local portfolio MVP, not a certified safety system.
+
+**Evidence:** 200 validation images · 2,961 annotated objects · 20 previously passing regression tests on each of SQLite and PostgreSQL. See the evaluation and validation reports for scope and limitations.
 
 ![SafeTruck AI dashboard with existing incident records](docs/assets/dashboard.png)
 
@@ -31,7 +33,7 @@ Construction and industrial safety teams need a practical way to notice missing 
 | Dashboard | React 19, TypeScript, Vite 6, Tailwind CSS 4, Lucide, Recharts |
 | Local development | Docker Compose, pytest, npm lockfile |
 
-The existing ML environment uses Python 3.11.18, Ultralytics 8.4.204, PyTorch 2.15.0, and OpenCV 4.14.0.94. Phase 6 also verified backend tests with Python 3.13 and the frontend with Node 22.23.1. Apple Silicon uses MPS when available; CPU is the fallback.
+The recorded evaluation environment used Python 3.11.18, Ultralytics 8.4.204, PyTorch 2.15.0, and OpenCV 4.14.0.94. These are provenance records, not a tested cross-platform lockfile; use the matching working environment when reproducing reported results. Phase 6 also verified backend tests with Python 3.13 and the frontend with Node 22.23.1. Apple Silicon uses MPS when available; CPU is the fallback.
 
 ## Architecture
 
@@ -57,7 +59,7 @@ The dashboard receives incident records through HTTP, not camera frames. Databas
 4. Equipment box centers are associated with the upper 35% of a person box for helmet evidence, or 25–80% for vest evidence.
 5. Eight missing-PPE observations confirm an alert. They need not be strictly consecutive: up to nine unknown observations are tolerated, and ten reset the evidence. Detected compliant PPE resets the counter and takes priority over a simultaneous missing-PPE label.
 6. A successful API submission latches the alert until evidence resets. A separate 30-second cooldown is keyed by tracking ID and violation type. Failed submissions do not consume the cooldown; there is no durable offline queue.
-7. Worker state expires after ten seconds without seeing that tracking ID. The API assigns the persisted UTC timestamp and returns the stored record.
+7. Worker state expires after ten seconds without seeing that tracking ID; expired cooldown entries are also removed. The API assigns the persisted UTC timestamp and returns the stored record.
 
 This architecture keeps general person tracking separate from the custom detector's PPE labels. All temporal state is process-local; restarting the detector resets it.
 
@@ -70,7 +72,8 @@ Use Python 3.11 or 3.12 for a fresh ML environment, Node.js 20.19+ or 22.12+, np
 For a fresh checkout:
 
 ```bash
-cd /path/to/safeTruckAi
+git clone https://github.com/ulugbek-lab/safeTruckAi.git
+cd safeTruckAi
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt -r requirements-backend.txt
@@ -79,7 +82,9 @@ cp .env.example .env  # New installation only; keep an existing .env
 
 Set local PostgreSQL credentials in `.env`, keeping `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and `DATABASE_URL` consistent. URL-encode special characters in connection credentials. The supplied database driver is `postgresql+psycopg`. Changing environment values does not change a role/password in an already initialized Docker volume.
 
-Place your existing `models/best.pt` and `yolo26n.pt` in their current locations. Weights and datasets are intentionally not committed. A fresh clone therefore needs the trained checkpoint separately; the backend and dashboard can run without the ML weights. This repository does not automatically download or retrain the custom model.
+Place your existing `models/best.pt` and `yolo26n.pt` in their current locations. Weights and datasets are intentionally not committed. A fresh clone therefore needs the trained checkpoint separately; the backend and dashboard can run without the ML weights. This repository does not automatically download or retrain the custom model. No public checkpoint download is supplied; obtain an authorized copy of the original checkpoint separately and verify its SHA-256 against the [evaluation report](docs/model-evaluation.md).
+
+For optional training, copy `construction-ppe.example.yaml` to `construction-ppe.yaml`, set the absolute dataset path, and verify the original 12-class label ordering against your authorized local dataset. `python train.py` starts a new training run; it is not required for backend/dashboard startup or for reproducing validation with existing weights. The dataset and checkpoint are not bundled.
 
 ### Start the database
 
@@ -193,4 +198,4 @@ docs/                         Evaluation, validation, demo, portfolio text, UI s
 - Offset pagination can shift as records arrive; larger datasets may need indexing, retention, and cursor pagination.
 - This is a **local portfolio MVP**, not a publicly deployed safety service. Authentication, authorization, TLS, controlled origins, request limits, backups, and operational monitoring are required before exposing incident data publicly. No deployment or complex authentication was added in Phase 6.
 
-Secrets, local databases, datasets, recordings, generated builds, dependencies, and model weights are ignored. Earlier Git history was not rewritten; excluding a file now does not remove earlier copies. No commits or pushes were made during Phase 6.
+Secrets, local databases, datasets, recordings, generated builds, dependencies, and model weights are ignored. Earlier Git history was not rewritten; excluding a file now does not remove earlier copies. The historical Phase 6 report describes the verification session before subsequent repository commits.
