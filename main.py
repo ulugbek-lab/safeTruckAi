@@ -321,6 +321,11 @@ def run():
                 ):
                     del worker_states[worker_id]
 
+            # Expired cooldowns no longer affect alert eligibility.
+            for alert_key, last_alert in list(last_alert_times.items()):
+                if now - last_alert >= ALERT_COOLDOWN:
+                    del last_alert_times[alert_key]
+
             # STEP 9: Display webcam
             cv2.imshow(
                 "SafeTruck AI - Safety Monitoring",
